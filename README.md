@@ -89,7 +89,7 @@ This repository utilizes the FastMCP HTTP server to provide an SSE REST endpoint
 
 When exposing the server over a network via Docker:
 * **No Native Authentication:** The built-in SSE server does not provide robust HTTP authentication mechanisms.
-* **Exposure Reduction:** Do not expose port `8000` to the public internet or untrusted networks.
+* **Exposure Reduction:** Do not expose port `8088` to the public internet or untrusted networks.
 * **Network Proxies:** You must deploy a reverse proxy (e.g., Nginx, Traefik) in front of the container to enforce **Mutual TLS (mTLS)**, strict IP-allowlisting, or equivalent network-level authentication. Traffic should be explicitly restricted to authorized LLM consumption nodes.
 
 ---

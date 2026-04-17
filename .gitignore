@@ -7,11 +7,3 @@ api_client.yaml
 
 # environment config
 .env
-
-# Virtual environments
-.venv/
-env/
-venv/
-
-# Agents logic file (internal)
-AGENTS.md
