@@ -11,6 +11,15 @@ mcp = FastMCP("velociraptor-mcp")
 # add api config path - wrong config and MCP connection will fail
 # In Docker, set VELOCIRAPTOR_API_CONFIG env var (default: /config/api_client.yaml)
 api_client_config = os.environ.get("VELOCIRAPTOR_API_CONFIG", "")
+
+ENABLE_DANGEROUS_TOOLS = os.environ.get("ENABLE_DANGEROUS_TOOLS", "false").lower() == "true"
+DANGEROUS_TOOLS_WARNING = (
+    "WARNING: This tool is disabled by default.\n"
+    "Enabling dangerous tools grants arbitrary code execution and destructive capabilities on endpoints.\n"
+    "You accept a significant amount of risk by doing so.\n"
+    "To activate, set ENABLE_DANGEROUS_TOOLS=true in your environment variables."
+)
+
 if not api_client_config or not os.path.isfile(api_client_config):
     print(
         f"ERROR: VELOCIRAPTOR_API_CONFIG is not set or file not found: '{api_client_config}'\n"
@@ -111,18 +120,26 @@ async def get_hunt_results_tool(
 
 
 @mcp.tool()
-def run_vql(query: str) -> list:
+def run_vql(query: str) -> list | str:
     """
+    [DANGEROUS TOOL - DISABLED BY DEFAULT]
     Run an arbitrary VQL query directly on the Velociraptor server.
     This is a power-user tool for advanced analysts who know VQL syntax.
     Use for custom queries not covered by other tools.
+
+    SECURITY WARNING:
+    This tool allows arbitrary VQL execution, which can interact with the server and endpoints system.
+    This poses a significant security risk. By enabling this tool, you accept all associated risks.
 
     Args:
         query: A valid VQL query string.
 
     Returns:
-        Query results as a list of dictionaries.
+        Query results as a list of dictionaries, or a warning string if disabled.
     """
+    if not ENABLE_DANGEROUS_TOOLS:
+        return DANGEROUS_TOOLS_WARNING
+
     try:
         return run_vql_query(query)
     except Exception as e:
@@ -2122,17 +2139,25 @@ async def linux_yara_scan(
 @mcp.tool()
 async def quarantine_host(
     client_id: str
-) -> dict:
+) -> dict | str:
     """
+    [DANGEROUS TOOL - DISABLED BY DEFAULT]
     Quarantine (network-isolate) a Windows host using the Windows.Remediation.Quarantine artifact.
     This blocks all network traffic except communication with the Velociraptor server.
+
+    SECURITY WARNING:
+    Isolating a host is a highly disruptive action that can take down critical business infrastructure.
+    By enabling this tool, you accept a significant amount of risk.
 
     Args:
         client_id: Velociraptor client ID.
 
     Returns:
-        Status of the quarantine action.
+        Status of the quarantine action, or a warning string if disabled.
     """
+    if not ENABLE_DANGEROUS_TOOLS:
+        return DANGEROUS_TOOLS_WARNING
+
     return await asyncio.to_thread(quarantine_client, client_id)
 
 
@@ -2158,15 +2183,23 @@ async def kill_process(
     pid: int
 ) -> str:
     """
+    [DANGEROUS TOOL - DISABLED BY DEFAULT]
     Kill a running process on a target endpoint by PID.
     
+    SECURITY WARNING:
+    Killing processes on a remote endpoint is a destructive capability that could crash systems
+    or affect essential services. You accept a significant risk by enabling this tool.
+
     Args:
         client_id: Velociraptor client ID.
         pid: The Process ID to terminate.
         
     Returns:
-        Results of the kill process action.
+        Results of the kill process action, or a warning string if disabled.
     """
+    if not ENABLE_DANGEROUS_TOOLS:
+        return DANGEROUS_TOOLS_WARNING
+
     return await asyncio.to_thread(kill_remote_process, client_id, pid)
 
 

@@ -1,7 +1,7 @@
 # Velociraptor MCP Server — Comprehensive Documentation
 
 > **Built by**: [mgreen27/mcp-velociraptor](https://github.com/mgreen27/mcp-velociraptor)  
-> **Added onto by**: Snoe Findley
+> **Added onto by**: snoe-findley
 
 This document serves as the comprehensive manual for the Velociraptor Model Context Protocol (MCP) Server. It outlines architecture mechanics, forensic constraints, and the full inventory of all supported DFIR, Triage, and Remediation tools across Windows, macOS, and Linux.
 
@@ -31,7 +31,7 @@ Once the MCP is connected to your platform, the following tool clusters are made
 | `list_clients` | List all endpoints checking in — hostname, OS, last seen, client_id | `(Native API)` |
 | `hunt_across_fleet` | Run an artifact collection across ALL endpoints at once | `(Dynamic)` |
 | `get_hunt_results_tool` | Retrieve results from a completed hunt | `(Native API)` |
-| `run_vql` | Run arbitrary VQL queries (power users only / internal use) | `(Raw VQL)` |
+| `run_vql` | **[DISABLED BY DEFAULT - DANGEROUS]** Run arbitrary VQL queries | `(Raw VQL)` |
 | `client_info` | Look up a single client by hostname | `(Native API)` |
 
 ### 🐧 Linux
@@ -131,14 +131,18 @@ Once the MCP is connected to your platform, the following tool clusters are made
 
 ### 🚨 Orchestration & Active Response
 
+> **⚠️ SECURITY WARNING: DANGEROUS TOOLS DISABLED BY DEFAULT**  
+> Several tools in this category (`run_vql`, `quarantine_host`, `kill_process`) are deactivated by default. They grant arbitrary code execution and destructive capabilities that could disrupt business infrastructure. You accept a significant risk by enabling these.
+> To activate them, you must set the environment variable `ENABLE_DANGEROUS_TOOLS=true`.
+
 | Tool | Description | Artifact |
 |---|---|---|
 | `collect_artifact` | (Generic) Launch any arbitrary artifact on an endpoint without parsing the JSON — returns the `flow_id` to download manually later. | `(Any)` |
 | `get_collection_results` | (Generic) Retrieve data via a `flow_id` from a previous collection. | `(Native API)` |
 | `collect_forensic_triage` | Starts `Windows.KapeFiles.Targets`, zipping up MFT, Registry Hives, and Event logs for large-scale external review. | `Windows.KapeFiles.Targets` |
-| `quarantine_host` | Completely strip an endpoint off the network (while keeping the Velociraptor connection alive) using native firewall controls. | `Windows.Remediation.Quarantine` |
+| `quarantine_host` | **[DISABLED BY DEFAULT - DANGEROUS]** Completely strip an endpoint off the network (while keeping the Velociraptor connection alive) using native firewall controls. | `Windows.Remediation.Quarantine` |
 | `unquarantine_host` | Lift the network separation order. | `Windows.Remediation.Quarantine` |
-| `kill_process` | Obliterate an ongoing process by providing the PID. | `(Native Command)` |
+| `kill_process` | **[DISABLED BY DEFAULT - DANGEROUS]** Obliterate an ongoing process by providing the PID. | `(Native Command)` |
 | `collect_file` | Explicitly zip and upload a single file directly from the endpoint's disk for downloading later. | `(Native API / Client Action)` |
 
 ---

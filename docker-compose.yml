@@ -17,6 +17,7 @@ services:
       - MCP_TRANSPORT=sse
       - MCP_HOST=0.0.0.0
       - MCP_PORT=8088
+      - ENABLE_DANGEROUS_TOOLS=false
     volumes:
       # Mount your Velociraptor API client config into the container
       - ./config/api_client.yaml:/config/api_client.yaml:ro

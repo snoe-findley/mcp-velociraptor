@@ -80,7 +80,7 @@ This repository utilizes the FastMCP HTTP server to provide an SSE REST endpoint
    ```bash
    docker compose up -d
    ```
-3. The server will be accessible via SSE at `http://<your-host-ip>:8000/sse`.
+3. The server will be accessible via SSE at `http://<your-host-ip>:8088/sse`.
 
 ### ⚠️ Security & Hardening Requirements
 
