@@ -8,7 +8,7 @@ The Velociraptor Model Context Protocol (MCP) Server is an integration interface
 
 This MCP server exposes standard Velociraptor capabilities to AI agents, allowing them to:
 - Conduct file and memory scans using YARA.
-- Execute remediation actions, including network isolation and process termination.
+- Execute remediation actions, including network isolation and process termination (Disabled by default; explicit opt-in required).
 - Perform artifact collection across Windows, macOS, and Linux (e.g., MFT parsing, Event Log extraction, USN Journal analysis, and process memory inspection).
 
 > **Security Note:** The server enforces data limits and VQL string sanitization to mitigate token-overflows and prevent VQL injection. It relies on standard, built-in Velociraptor artifacts to ensure endpoint stability rather than executing arbitrary command-line scripts.
@@ -26,10 +26,9 @@ A running Velociraptor server and corresponding API configuration file are requi
    velociraptor --config /etc/velociraptor/server.config.yaml config api_client --name mcp_agent --role administrator,api api_client.yaml
    ```
 2. Copy `api_client.yaml` to the root directory of this project.
-3. Rename `.env.example` to `.env` and map the config environment variable:
-   ```env
-   VELOCIRAPTOR_API_CONFIG=api_client.yaml
-   ```
+3. Rename `.env.example` to `.env` and open it to configure your settings.
+   - For local setups, uncomment the local path: `VELOCIRAPTOR_API_CONFIG=api_client.yaml`
+   - Review the `ENABLE_DANGEROUS_TOOLS` setting before deciding whether to activate active response capabilities.
 
 ---
 
@@ -59,8 +58,8 @@ Add the connection into your MCP client's configuration file using the `stdio` t
 {
   "mcpServers": {
     "velociraptor-dfir": {
-      "command": "/path/to/repo/.venv/bin/python",
-      "args": ["/path/to/repo/mcp_velociraptor_bridge.py"]
+      "command": "/absolute/path/to/repo/.venv/bin/python",
+      "args": ["/absolute/path/to/repo/mcp_velociraptor_bridge.py"]
     }
   }
 }

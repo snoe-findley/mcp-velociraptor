@@ -1,16 +1,23 @@
 from mcp.server.fastmcp import FastMCP
 
-import os, yaml, grpc, json, sys
-from pyvelociraptor import api_pb2, api_pb2_grpc
+import os, sys
+from dotenv import load_dotenv
 from velociraptor_api import *
 import asyncio
 
+# Parse local .env file if it exists relative to this script
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+load_dotenv(os.path.join(SCRIPT_DIR, '.env'))
 
 mcp = FastMCP("velociraptor-mcp")
 
 # add api config path - wrong config and MCP connection will fail
 # In Docker, set VELOCIRAPTOR_API_CONFIG env var (default: /config/api_client.yaml)
 api_client_config = os.environ.get("VELOCIRAPTOR_API_CONFIG", "")
+
+# If path is relative, resolve it against the script directory instead of CWD to prevent Desktop AppData crashes
+if api_client_config and not os.path.isabs(api_client_config) and not api_client_config.startswith("/config"):
+    api_client_config = os.path.join(SCRIPT_DIR, api_client_config)
 
 ENABLE_DANGEROUS_TOOLS = os.environ.get("ENABLE_DANGEROUS_TOOLS", "false").lower() == "true"
 DANGEROUS_TOOLS_WARNING = (
@@ -166,9 +173,7 @@ async def linux_pslist(
     """
     artifact = "Linux.Sys.Pslist"
     result_scope = ""
-    parameters = (
-        f"ProcessRegex='{ProcessRegex}'"
-    )
+    parameters = build_vql_params(ProcessRegex=ProcessRegex)
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
 
@@ -192,9 +197,7 @@ async def linux_groups(
     """
     artifact = "Linux.Sys.Groups"
     result_scope = ""
-    parameters = (
-        f"GroupFile='{GroupFile}'"
-    )
+    parameters = build_vql_params(GroupFile=GroupFile)
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
 
@@ -254,16 +257,16 @@ async def linux_netstat_enriched(
     """
     artifact = "Linux.Network.NetstatEnriched"
     result_scope = ""
-    parameters = (
-    f"IPRegex='{IPRegex}',"
-    f"PortRegex='{PortRegex}',"
-    f"ProcessNameRegex='{ProcessNameRegex}',"
-    f"UsernameRegex='{UsernameRegex}',"
-    f"ConnectionStatusRegex='{ConnectionStatusRegex}',"
-    f"ProcessPathRegex='{ProcessPathRegex}',"
-    f"CommandLineRegex='{CommandLineRegex}',"
-    f"CallChainRegex='{CallChainRegex}'"
-)
+    parameters = build_vql_params(
+        IPRegex=IPRegex,
+        PortRegex=PortRegex,
+        ProcessNameRegex=ProcessNameRegex,
+        UsernameRegex=UsernameRegex,
+        ConnectionStatusRegex=ConnectionStatusRegex,
+        ProcessPathRegex=ProcessPathRegex,
+        CommandLineRegex=CommandLineRegex,
+        CallChainRegex=CallChainRegex
+    )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
 
@@ -490,10 +493,10 @@ async def linux_journal_logs(
     """
     artifact = "Linux.Forensics.Journal"
     result_scope = ""
-    parameters = (
-        f"SearchRegex='{SearchRegex}',"
-        f"StartDate='{StartDate}',"
-        f"EndDate='{EndDate}'"
+    parameters = build_vql_params(
+        SearchRegex=SearchRegex,
+        StartDate=StartDate,
+        EndDate=EndDate
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -523,11 +526,10 @@ async def linux_file_finder(
     """
     artifact = "Linux.Search.FileFinder"
     result_scope = ""
-    safe_yara = YaraRule.replace("'", "\\'")
-    parameters = (
-        f"SearchFilesGlob='{SearchGlob}',"
-        f"HashRegex='{HashRegex}',"
-        f"YaraRule='{safe_yara}'"
+    parameters = build_vql_params(
+        SearchFilesGlob=SearchGlob,
+        HashRegex=HashRegex,
+        YaraRule=YaraRule
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -557,9 +559,7 @@ async def macos_pslist(
     """
     artifact = "MacOS.Sys.Pslist"
     result_scope = ""
-    parameters = (
-        f"ProcessRegex='{ProcessRegex}'"
-    )
+    parameters = build_vql_params(ProcessRegex=ProcessRegex)
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
 
@@ -706,9 +706,7 @@ async def macos_browser_history(
     """
     artifact = "MacOS.Applications.Chrome.History"
     result_scope = ""
-    parameters = (
-        f"URLRegex='{URLRegex}'"
-    )
+    parameters = build_vql_params(URLRegex=URLRegex)
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
 
@@ -789,11 +787,10 @@ async def macos_file_finder(
     """
     artifact = "MacOS.Search.FileFinder"
     result_scope = ""
-    safe_yara = YaraRule.replace("'", "\\'")
-    parameters = (
-        f"SearchFilesGlob='{SearchGlob}',"
-        f"HashRegex='{HashRegex}',"
-        f"YaraRule='{safe_yara}'"
+    parameters = build_vql_params(
+        SearchFilesGlob=SearchGlob,
+        HashRegex=HashRegex,
+        YaraRule=YaraRule
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -815,7 +812,7 @@ async def list_macos_artifacts() -> list[dict]:
         return desc.strip().split(".")[0][:120].rstrip() + "..." if desc else ""
 
     try:
-        results = run_vql_query(vql)
+        results = await asyncio.to_thread(run_vql_query, vql)
         summaries = []
         for r in results:
             summaries.append({
@@ -860,12 +857,12 @@ async def windows_pslist(
     """
     artifact = "Windows.System.Pslist"
     result_scope = ""
-    parameters = (
-        f"ProcessRegex='{ProcessRegex}',"
-        f"PidRegex='{PidRegex}',"
-        f"ExePathRegex='{ExePathRegex}',"
-        f"CommandLineRegex='{CommandLineRegex}',"
-        f"UsernameRegex='{UsernameRegex}'"
+    parameters = build_vql_params(
+        ProcessRegex=ProcessRegex,
+        PidRegex=PidRegex,
+        ExePathRegex=ExePathRegex,
+        CommandLineRegex=CommandLineRegex,
+        UsernameRegex=UsernameRegex
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -899,13 +896,13 @@ async def windows_netstat_enriched(
     """
     artifact = "Windows.Network.NetstatEnriched"
     result_scope = "/Netstat"
-    parameters = (
-        f"IPRegex='{IPRegex}',"
-        f"PortRegex='{PortRegex}',"
-        f"ProcessNameRegex='{ProcessNameRegex}',"
-        f"ProcessPathRegex='{ProcessPathRegex}',"
-        f"CommandLineRegex='{CommandLineRegex}',"
-        f"UsernameRegex='{UsernameRegex}'"
+    parameters = build_vql_params(
+        IPRegex=IPRegex,
+        PortRegex=PortRegex,
+        ProcessNameRegex=ProcessNameRegex,
+        ProcessPathRegex=ProcessPathRegex,
+        CommandLineRegex=CommandLineRegex,
+        UsernameRegex=UsernameRegex
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1096,13 +1093,13 @@ async def windows_event_log_cleared(
     """
     artifact = "Windows.EventLogs.EvtxHunter"
     result_scope = ""
-    EvtxGlob = "%SystemRoot%\\\\System32\\\\winevt\\\\Logs\\\\*.evtx"
+    EvtxGlob = "%SystemRoot%\\System32\\winevt\\Logs\\*.evtx"
     IdRegex = "^(104|1102)$"
-    parameters = (
-        f"EvtxGlob='{EvtxGlob}',"
-        f"IdRegex='{IdRegex}',"
-        f"DateAfter='{DateAfter}',"
-        f"DateBefore='{DateBefore}'"
+    parameters = build_vql_params(
+        EvtxGlob=EvtxGlob,
+        IdRegex=IdRegex,
+        DateAfter=DateAfter,
+        DateBefore=DateBefore
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1133,7 +1130,10 @@ async def windows_timestomp(
     # The standard Velociraptor artifact for detecting timestomping
     artifact = "Windows.NTFS.Timestomp"
     result_scope = ""
-    parameters = ""
+    parameters = build_vql_params(
+        DateAfter=DateAfter,
+        DateBefore=DateBefore
+    )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
 
@@ -1159,10 +1159,10 @@ async def windows_shadow_copies(
     artifact = "Windows.System.WMIQuery"
     result_scope = ""
     Query = "SELECT * FROM Win32_ShadowCopy"
-    Namespace = "ROOT\\\\CIMV2"
-    parameters = (
-        f"Query='{Query}',"
-        f"Namespace='{Namespace}'"
+    Namespace = "ROOT\\CIMV2"
+    parameters = build_vql_params(
+        Query=Query,
+        Namespace=Namespace
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1201,10 +1201,10 @@ async def windows_process_memory_strings(
     safe_string = SearchString.replace('"', '\\"').replace("'", "\\'")
     YaraRule = f'rule StringMatch {{ strings: $s = "{safe_string}" ascii wide nocase condition: $s }}'
     
-    parameters = (
-        f"YaraRule='{YaraRule}',"
-        f"ProcessRegex='{ProcessRegex}',"
-        f"PidRegex='{PidRegex}'"
+    parameters = build_vql_params(
+        YaraRule=YaraRule,
+        ProcessRegex=ProcessRegex,
+        PidRegex=PidRegex
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1234,9 +1234,9 @@ async def windows_malfind(
     """
     artifact = "Windows.Detection.Malfind"
     result_scope = ""
-    parameters = (
-        f"ProcessRegex='{ProcessRegex}',"
-        f"PidRegex='{PidRegex}'"
+    parameters = build_vql_params(
+        ProcessRegex=ProcessRegex,
+        PidRegex=PidRegex
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1265,9 +1265,9 @@ async def windows_mutants(
     """
     artifact = "Windows.Detection.Mutants"
     result_scope = ""
-    parameters = (
-        f"MutantRegex='{MutantRegex}',"
-        f"ProcessRegex='{ProcessRegex}'"
+    parameters = build_vql_params(
+        MutantRegex=MutantRegex,
+        ProcessRegex=ProcessRegex
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1409,7 +1409,7 @@ async def windows_execution_prefetch(
 
 
 @mcp.tool()
-async def windows_ntfs_mft(
+async def windows_ntfs_mft_search(
     client_id: str,
     MFTDrive: str = "C:",
     PathRegex: str = ".",
@@ -1419,7 +1419,10 @@ async def windows_ntfs_mft(
     Fields: str = "*"
 ) -> str:
     """
-    Search MFT for filename or path on a Windows machine. This is a forensic collection and may return many rows. If failure retry with collect_artifact().
+    Search the NTFS Master File Table for files by name regex on a Windows host.
+    This is a forensic collection and may return many rows. If failure retry with collect_artifact().
+    Use this when you need to filter by filename (FileRegex). For path-only MFT queries, use windows_ntfs_mft.
+
     Args:
         client_id: The Velociraptor client ID.
         MFTDrive: Target drive letter (default is C:).
@@ -1435,12 +1438,12 @@ async def windows_ntfs_mft(
     """
     artifact = "Windows.NTFS.MFT"
     result_scope = ""
-    parameters = (
-        f"MFTDrive='{MFTDrive}',"
-        f"PathRegex='{PathRegex}',"
-        f"FileRegex='{FileRegex}',"
-        f"DateAfter='{DateAfter}',"
-        f"DateBefore='{DateBefore}'"
+    parameters = build_vql_params(
+        MFTDrive=MFTDrive,
+        PathRegex=PathRegex,
+        FileRegex=FileRegex,
+        DateAfter=DateAfter,
+        DateBefore=DateBefore
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1477,12 +1480,12 @@ async def windows_event_logs(
     """
     artifact = "Windows.EventLogs.EvtxHunter"
     result_scope = ""
-    parameters = (
-        f"EvtxGlob='{EvtxGlob}',"
-        f"SearchRegex='{SearchRegex}',"
-        f"IdRegex='{EventIDRegex}',"
-        f"DateAfter='{DateAfter}',"
-        f"DateBefore='{DateBefore}'"
+    parameters = build_vql_params(
+        EvtxGlob=EvtxGlob,
+        SearchRegex=SearchRegex,
+        IdRegex=EventIDRegex,
+        DateAfter=DateAfter,
+        DateBefore=DateBefore
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1540,14 +1543,14 @@ async def windows_powershell_scriptblock(
     artifact = "Windows.EventLogs.EvtxHunter"
     result_scope = ""
     # Specific EVTX file and EventID for PowerShell Script Blocks
-    EvtxGlob = "%SystemRoot%\\\\System32\\\\winevt\\\\Logs\\\\Microsoft-Windows-PowerShell%4Operational.evtx"
+    EvtxGlob = "%SystemRoot%\\System32\\winevt\\Logs\\Microsoft-Windows-PowerShell%4Operational.evtx"
     IdRegex = "^4104$"
-    parameters = (
-        f"EvtxGlob='{EvtxGlob}',"
-        f"SearchRegex='{SearchRegex}',"
-        f"IdRegex='{IdRegex}',"
-        f"DateAfter='{DateAfter}',"
-        f"DateBefore='{DateBefore}'"
+    parameters = build_vql_params(
+        EvtxGlob=EvtxGlob,
+        SearchRegex=SearchRegex,
+        IdRegex=IdRegex,
+        DateAfter=DateAfter,
+        DateBefore=DateBefore
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1574,9 +1577,7 @@ async def windows_powershell_history(
     """
     artifact = "Windows.System.Powershell.PSReadline"
     result_scope = ""
-    parameters = (
-        f"SearchRegex='{SearchRegex}'"
-    )
+    parameters = build_vql_params(SearchRegex=SearchRegex)
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
 
@@ -1706,11 +1707,10 @@ async def windows_hash_search(
     """
     artifact = "Windows.Search.FileFinder"
     result_scope = ""
-    safe_yara = YaraRule.replace("'", "\\'")
-    parameters = (
-        f"SearchFilesGlob='{SearchGlob}',"
-        f"HashRegex='{HashRegex}',"
-        f"YaraRule='{safe_yara}'"
+    parameters = build_vql_params(
+        SearchFilesGlob=SearchGlob,
+        HashRegex=HashRegex,
+        YaraRule=YaraRule
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1770,11 +1770,11 @@ async def windows_ntfs_mft(
     """
     artifact = "Windows.NTFS.MFT"
     result_scope = ""
-    parameters = (
-        f"MFTDrive='{Device}',"
-        f"PathRegex='{PathRegex}',"
-        f"DateAfter='{DateAfter}',"
-        f"DateBefore='{DateBefore}'"
+    parameters = build_vql_params(
+        MFTDrive=Device,
+        PathRegex=PathRegex,
+        DateAfter=DateAfter,
+        DateBefore=DateBefore
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1809,12 +1809,12 @@ async def windows_usn_journal(
     """
     artifact = "Windows.Forensics.Usn"
     result_scope = ""
-    parameters = (
-        f"Device='{Device}',"
-        f"FileNameRegex='{FileNameRegex}',"
-        f"PathRegex='{PathRegex}',"
-        f"DateAfter='{DateAfter}',"
-        f"DateBefore='{DateBefore}'"
+    parameters = build_vql_params(
+        Device=Device,
+        FileNameRegex=FileNameRegex,
+        PathRegex=PathRegex,
+        DateAfter=DateAfter,
+        DateBefore=DateBefore
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -1864,9 +1864,7 @@ async def windows_browser_history(
     """
     artifact = "Windows.Applications.Chrome.History"
     result_scope = ""
-    parameters = (
-        f"URLRegex='{URLRegex}'"
-    )
+    parameters = build_vql_params(URLRegex=URLRegex)
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
 
@@ -1896,12 +1894,12 @@ async def get_collection_results(
         Collection results as a string or an error message.
     """
     for attempt in range(max_retries):
-        status = get_flow_status(client_id, flow_id, artifact)
+        status = await asyncio.to_thread(get_flow_status, client_id, flow_id, artifact)
         if status != "FINISHED":
             await asyncio.sleep(retry_delay)
             continue
 
-        result = get_flow_results(client_id, flow_id, artifact, fields)
+        result = await asyncio.to_thread(get_flow_results, client_id, flow_id, artifact, fields)
         return result
 
     return "No results found after multiple retries or the flow did not finish."
@@ -1914,18 +1912,16 @@ async def collect_artifact(
     parameters: str = ""
 ) -> str:
     """
-    Start a Velociraptor artifact collection and wait for results (up to 10 minutes).
+    Start a Velociraptor artifact collection on an endpoint.
+    Returns the flow_id immediately so results can be retrieved later with get_collection_results.
 
     Args:
         client_id: Velociraptor client ID to target.
         artifact: Name of the Velociraptor artifact to collect.
         parameters: A comma-separated string of key='value' pairs to pass to the artifact.
-        fields: Comma-separated fields to return.
-        check_interval: Number of seconds to wait before checking for results again.
-        timeout: Maximum number of seconds to wait for the collection to complete.
 
     Returns:
-        The collection results or the initial collection output if it times out.
+        A dictionary containing the flow_id and artifact metadata.
     """
 
     # Start the collection
@@ -1940,18 +1936,18 @@ async def collect_artifact(
 
 @mcp.tool()
 async def collect_forensic_triage(
-    client_id: str,
-    Fields: str = "*"
+    client_id: str
 ) -> str:
     """
     Collect forensic triage files using the Windows.KapeFiles.Targets artifact.
+    Collects MFT, Registry Hives, and Event Logs for offline analysis.
+    Returns flow metadata — use get_collection_results to retrieve the data.
 
     Args:
         client_id: Velociraptor client ID.
-        Fields: Comma-separated list of fields to return (default is '*').
 
     Returns:
-        Collection results or flow metadata.
+        Collection flow metadata including flow_id.
     """
     artifact = "Windows.KapeFiles.Targets"
     parameters = "_BasicCollection='Y'"
@@ -1977,7 +1973,7 @@ async def list_windows_artifacts() -> list[dict]:
         return desc.strip().split(".")[0][:120].rstrip() + "..." if desc else ""
 
     try:
-        results = run_vql_query(vql)
+        results = await asyncio.to_thread(run_vql_query, vql)
         summaries = []
         for r in results:
             summaries.append({
@@ -2006,7 +2002,7 @@ async def list_linux_artifacts() -> list[dict]:
         return desc.strip().split(".")[0][:120].rstrip() + "..." if desc else ""
 
     try:
-        results = run_vql_query(vql)
+        results = await asyncio.to_thread(run_vql_query, vql)
         summaries = []
         for r in results:
             summaries.append({
@@ -2051,13 +2047,11 @@ async def yara_scan_files(
     """
     artifact = "Windows.Detection.Yara.NTFS"
     result_scope = ""
-    # Escape single quotes in the YARA rule for VQL injection safety
-    safe_rule = YaraRule.replace("'", "\\'")
-    parameters = (
-        f"YaraRule='{safe_rule}',"
-        f"FileNameRegex='{FileNameRegex}',"
-        f"PathRegex='{PathRegex}',"
-        f"DriveLetter='{DriveLetter}'"
+    parameters = build_vql_params(
+        YaraRule=YaraRule,
+        FileNameRegex=FileNameRegex,
+        PathRegex=PathRegex,
+        DriveLetter=DriveLetter
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -2088,11 +2082,10 @@ async def yara_scan_process(
     """
     artifact = "Windows.Detection.Yara.Process"
     result_scope = ""
-    safe_rule = YaraRule.replace("'", "\\'")
-    parameters = (
-        f"YaraRule='{safe_rule}',"
-        f"ProcessRegex='{ProcessRegex}',"
-        f"PidRegex='{PidRegex}'"
+    parameters = build_vql_params(
+        YaraRule=YaraRule,
+        ProcessRegex=ProcessRegex,
+        PidRegex=PidRegex
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)
@@ -2122,11 +2115,10 @@ async def linux_yara_scan(
     """
     artifact = "Linux.Detection.Yara.Process"
     result_scope = ""
-    safe_rule = YaraRule.replace("'", "\\'")
-    parameters = (
-        f"YaraRule='{safe_rule}',"
-        f"ProcessRegex='{ProcessRegex}',"
-        f"PidRegex='{PidRegex}'"
+    parameters = build_vql_params(
+        YaraRule=YaraRule,
+        ProcessRegex=ProcessRegex,
+        PidRegex=PidRegex
     )
 
     return await asyncio.to_thread(realtime_collection, client_id, artifact, parameters, Fields, result_scope)

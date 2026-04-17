@@ -1,4 +1,4 @@
-import yaml, grpc, json
+import yaml, grpc, json, re
 from pyvelociraptor import api_pb2, api_pb2_grpc
 
 stub = None
@@ -12,6 +12,33 @@ def sanitize_vql_string(value: str) -> str:
     if value is None:
         return ""
     return str(value).replace("'", "\\'")
+
+
+def sanitize_vql_fields(fields: str) -> str:
+    """Validate a VQL SELECT fields clause to prevent injection.
+    Only allows alphanumeric characters, dots, commas, underscores, spaces, and *.
+    Returns '*' if the input contains potentially dangerous characters.
+    """
+    if fields is None or fields.strip() == "":
+        return "*"
+    if re.match(r'^[\w\s,.*]+$', fields):
+        return fields
+    return "*"
+
+
+def build_vql_params(**kwargs) -> str:
+    """Build a sanitized VQL parameter string from key-value pairs.
+    Escapes single quotes in all values to prevent VQL injection.
+
+    Usage:
+        build_vql_params(ProcessRegex='.', PidRegex='.')
+        # Returns: "ProcessRegex='.',PidRegex='.'"
+    """
+    parts = []
+    for key, value in kwargs.items():
+        safe_value = sanitize_vql_string(str(value))
+        parts.append(f"{key}='{safe_value}'")
+    return ",".join(parts)
 
 
 def init_stub(config_path):
@@ -66,13 +93,14 @@ def find_client_info(hostname: str) -> dict:
 def realtime_collection(client_id: str, artifact: str, parameters: str = "", fields: str = "*", result_scope: str = "", limit: int = 500) -> str:
     safe_client = sanitize_vql_string(client_id)
     safe_artifact = sanitize_vql_string(artifact)
+    safe_fields = sanitize_vql_fields(fields)
     safe_limit = int(limit)
     # parameters are already constructed internally, result_scope is internal
     vql = (
         f"LET collection <= collect_client(urgent='TRUE',client_id='{safe_client}', artifacts='{safe_artifact}', env=dict({parameters})) "
         f"LET get_monitoring = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') WHERE FlowId = collection.flow_id LIMIT 1 "
         f"LET get_results = SELECT * FROM source(client_id=collection.request.client_id, flow_id=collection.flow_id,artifact='{safe_artifact}{result_scope}') "
-        f"SELECT {fields} FROM foreach(row= get_monitoring ,query= get_results) LIMIT {safe_limit}"
+        f"SELECT {safe_fields} FROM foreach(row= get_monitoring ,query= get_results) LIMIT {safe_limit}"
         )
 
     try:
@@ -123,9 +151,10 @@ def get_flow_results(client_id: str, flow_id: str, artifact: str, fields: str = 
     safe_client = sanitize_vql_string(client_id)
     safe_flow = sanitize_vql_string(flow_id)
     safe_artifact = sanitize_vql_string(artifact)
+    safe_fields = sanitize_vql_fields(fields)
     safe_limit = int(limit)
     vql = (
-        f"SELECT {fields} FROM source(client_id='{safe_client}', flow_id='{safe_flow}',artifact='{safe_artifact}') LIMIT {safe_limit}"
+        f"SELECT {safe_fields} FROM source(client_id='{safe_client}', flow_id='{safe_flow}',artifact='{safe_artifact}') LIMIT {safe_limit}"
     )
 
     try:

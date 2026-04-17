@@ -33,6 +33,9 @@ Once the MCP is connected to your platform, the following tool clusters are made
 | `get_hunt_results_tool` | Retrieve results from a completed hunt | `(Native API)` |
 | `run_vql` | **[DISABLED BY DEFAULT - DANGEROUS]** Run arbitrary VQL queries | `(Raw VQL)` |
 | `client_info` | Look up a single client by hostname | `(Native API)` |
+| `list_windows_artifacts` | Discover all available Windows artifacts on the connected Velociraptor server | `(Server VQL)` |
+| `list_linux_artifacts` | Discover all available Linux artifacts on the connected Velociraptor server | `(Server VQL)` |
+| `list_macos_artifacts` | Discover all available macOS artifacts on the connected Velociraptor server | `(Server VQL)` |
 
 ### 🐧 Linux
 
@@ -93,12 +96,30 @@ Once the MCP is connected to your platform, the following tool clusters are made
 | `windows_malfind` | Specialized forensic artifact looking for unbacked memory segments (VAD anomalies indicating injected code) | `Windows.Detection.Malfind` |
 | `windows_mutants` | Enumerate system mutants/mutexes (critical for hunting known malware families) | `Windows.Detection.Mutants` |
 
+**Persistence**
+| Tool | Description | Artifact |
+|---|---|---|
+| `windows_scheduled_tasks` | Enumerate scheduled tasks with metadata — a primary persistence mechanism for attackers | `Windows.System.TaskScheduler` |
+| `windows_services` | List all Windows services with hash, cert, and DLL metadata for detecting rogue service persistence | `Windows.System.Services` |
+| `windows_autoruns` | Collect Run/RunOnce registry keys, startup folders, and other auto-start extension points | `Windows.Sys.StartupItems` |
+| `windows_wmi_persistence` | Detect WMI event subscription persistence — stealthy technique binding event consumers to triggers | `Windows.Persistence.PermanentWMIEvents` |
+
 **Authentication & Network**
 | Tool | Description | Artifact |
 |---|---|---|
 | `windows_dns_cache` | Dump local DNS cache to reveal queried C2 domains without needing passive tapping | `Windows.System.DnsCache` |
 | `windows_logon_events` | Parse 4624 events mapping logon sessions, source IPs, and specific accounts | `Windows.EventLogs.LogonSessions` |
 | `windows_rdp_sessions` | Filter specifically for inbound and outbound RDP terminal services | `Windows.EventLogs.RDPAuth` |
+
+**User Activity & Lateral Movement**
+| Tool | Description | Artifact |
+|---|---|---|
+| `windows_recentdocs` | Parse RecentDocs registry keys showing recently accessed files per user | `Windows.Registry.RecentDocs` |
+| `windows_shellbags` | Extract Shellbag registry entries revealing folder browsing history, even for deleted folders | `Windows.Forensics.Shellbags` |
+| `windows_browser_history` | Collect browsing history from Chromium-based browsers (Chrome, Edge, Brave) | `Windows.Applications.Chrome.History` |
+| `windows_evidence_of_download` | Collect Zone.Identifier ADS data proving file download origin URLs and referrers | `Windows.Analysis.EvidenceOfDownload` |
+| `windows_mountpoints2` | Parse MountPoints2 registry entries — reveals mapped drives and network shares for lateral movement tracking | `Windows.Registry.MountPoints2` |
+| `windows_mounted_mass_storage_usb` | Detect USB mass storage device history from the registry | `Windows.Mounted.Mass.Storage` |
 
 **Forensics, Filesystem, & Eviction**
 | Tool | Description | Artifact |
@@ -107,7 +128,8 @@ Once the MCP is connected to your platform, the following tool clusters are made
 | `windows_event_log_cleared` | Anti-forensics check — specifically hunts for EID 104 and 1102 triggers | `Windows.EventLogs.EvtxHunter` |
 | `windows_shadow_copies` | WMI bridge to enumerate Volume Shadow Copies | `Windows.System.WMIQuery` |
 | `windows_timestomp` | Master File Table analysis: Map $SIA timestamps against $FNA to prove deliberate timestomping | `Windows.NTFS.Timestomp` |
-| `windows_ntfs_mft` | Directly access the Master File Table for hyper-fast filesystem mapping | `Windows.NTFS.MFT` |
+| `windows_ntfs_mft` | Query the MFT by path regex and date range for hyper-fast filesystem mapping | `Windows.NTFS.MFT` |
+| `windows_ntfs_mft_search` | Search the MFT by filename regex — use when targeting specific file names rather than paths | `Windows.NTFS.MFT` |
 | `windows_usn_journal` | Extract USN Change Journal records to reconstruct deleted/renamed file timelines | `Windows.Forensics.Usn` |
 | `windows_recycle_bin` | Read the Recycle Bin internal `$I` data structures | `Windows.Forensics.RecycleBin` |
 | `windows_srum` | Unearth historical data exfiltration via 30-60 day Application Resource consumption tracking | `Windows.Forensics.SRUM` |
@@ -129,6 +151,16 @@ Once the MCP is connected to your platform, the following tool clusters are made
 | `windows_powershell_scriptblock` | Pull decoded PowerShell script blocks (EID 4104) directly from the telemetry logs | `Windows.EventLogs.EvtxHunter` |
 | `windows_powershell_history` | Dump the operator-entered `ConsoleHost_history.txt` log from PSReadLine | `Windows.System.Powershell.PSReadline` |
 
+### 🔬 YARA & Threat Detection
+
+These tools allow the LLM agent to dynamically generate and deploy YARA rules for file and memory scanning across all supported operating systems.
+
+| Tool | Description | Artifact |
+|---|---|---|
+| `yara_scan_files` | Scan files on a Windows endpoint using inline YARA rules via raw NTFS access — bypasses OS file locks | `Windows.Detection.Yara.NTFS` |
+| `yara_scan_process` | Scan running process memory on Windows using inline YARA rules — detects fileless malware and injected shellcode | `Windows.Detection.Yara.Process` |
+| `linux_yara_scan` | Scan running process memory on Linux using inline YARA rules — detects in-memory threats on Linux hosts | `Linux.Detection.Yara.Process` |
+
 ### 🚨 Orchestration & Active Response
 
 > **⚠️ SECURITY WARNING: DANGEROUS TOOLS DISABLED BY DEFAULT**  
@@ -142,7 +174,7 @@ Once the MCP is connected to your platform, the following tool clusters are made
 | `collect_forensic_triage` | Starts `Windows.KapeFiles.Targets`, zipping up MFT, Registry Hives, and Event logs for large-scale external review. | `Windows.KapeFiles.Targets` |
 | `quarantine_host` | **[DISABLED BY DEFAULT - DANGEROUS]** Completely strip an endpoint off the network (while keeping the Velociraptor connection alive) using native firewall controls. | `Windows.Remediation.Quarantine` |
 | `unquarantine_host` | Lift the network separation order. | `Windows.Remediation.Quarantine` |
-| `kill_process` | **[DISABLED BY DEFAULT - DANGEROUS]** Obliterate an ongoing process by providing the PID. | `(Native Command)` |
+| `kill_process` | **[DISABLED BY DEFAULT - DANGEROUS]** Obliterate an ongoing process by providing the PID. | `Generic.Utils.KillProcess` |
 | `collect_file` | Explicitly zip and upload a single file directly from the endpoint's disk for downloading later. | `(Native API / Client Action)` |
 
 ---

@@ -28,7 +28,8 @@ import os, yaml, grpc, json
 from pyvelociraptor import api_pb2, api_pb2_grpc
 
 config_path = os.environ.get("VELOCIRAPTOR_API_CONFIG", "api_client.yaml")
-config = yaml.safe_load(open(config_path))
+with open(config_path) as f:
+    config = yaml.safe_load(f)
 
 # Prepare gRPC channel credentials
 creds = grpc.ssl_channel_credentials(

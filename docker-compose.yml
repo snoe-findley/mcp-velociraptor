@@ -9,7 +9,7 @@
 services:
   velociraptor-mcp:
     build:
-      context: ./mcp-velociraptor # path to the dir containing the Dockerfile
+      context: . # path to the dir containing the Dockerfile
     container_name: velociraptor-mcp
     restart: unless-stopped
     environment:
@@ -20,14 +20,18 @@ services:
       - ENABLE_DANGEROUS_TOOLS=false
     volumes:
       # Mount your Velociraptor API client config into the container
-      - ./config/api_client.yaml:/config/api_client.yaml:ro
+      - ./api_client.yaml:/config/api_client.yaml:ro
     ports:
       - "8088:8088" # optional: expose to host for debugging
     networks:
       - internal_network
     healthcheck:
-      test: [ "CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8088/sse')" ]
+      test: ["CMD", "python", "-c", "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_STREAM); s.settimeout(2); s.connect(('localhost', 8088)); s.close()"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 15s
+
+networks:
+  internal_network:
+    driver: bridge

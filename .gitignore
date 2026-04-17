@@ -7,3 +7,6 @@ api_client.yaml
 
 # environment config
 .env
+
+# AGENTS.md useful for context but not needed in the repo
+AGENTS.md

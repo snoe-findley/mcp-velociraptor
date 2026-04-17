@@ -2,3 +2,4 @@ mcp
 pyvelociraptor
 grpcio
 pyyaml
+python-dotenv
