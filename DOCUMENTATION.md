@@ -175,7 +175,7 @@ These tools allow the LLM agent to dynamically generate and deploy YARA rules fo
 | `quarantine_host` | **[DISABLED BY DEFAULT - DANGEROUS]** Completely strip an endpoint off the network (while keeping the Velociraptor connection alive) using native firewall controls. | `Windows.Remediation.Quarantine` |
 | `unquarantine_host` | Lift the network separation order. | `Windows.Remediation.Quarantine` |
 | `kill_process` | **[DISABLED BY DEFAULT - DANGEROUS]** Obliterate an ongoing process by providing the PID. | `Generic.Utils.KillProcess` |
-| `collect_file` | Explicitly zip and upload a single file directly from the endpoint's disk for downloading later. | `(Native API / Client Action)` |
+| `collect_file` | Explicitly zip and upload a single file directly from the endpoint's disk for downloading later. | `Generic.Collectors.File` |
 
 ---
 

@@ -57,7 +57,7 @@ Add the connection into your MCP client's configuration file using the `stdio` t
 ```json
 {
   "mcpServers": {
-    "velociraptor-dfir": {
+    "velociraptor-mcp": {
       "command": "/absolute/path/to/repo/.venv/bin/python",
       "args": ["/absolute/path/to/repo/mcp_velociraptor_bridge.py"]
     }
