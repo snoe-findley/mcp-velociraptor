@@ -1,0 +1,9 @@
+# pycache
+/__pycache__/*
+
+
+# api client config locally
+api_client.yaml
+
+# environment config
+.env
