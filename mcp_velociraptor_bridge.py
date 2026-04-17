@@ -1,4 +1,4 @@
-from mcp.server.fastmcp import FastMCP
+from fastmcp import FastMCP
 
 import os, sys
 from dotenv import load_dotenv
@@ -2215,8 +2215,13 @@ async def collect_file(
 
 
 if __name__ == "__main__":
-    transport = os.environ.get("MCP_TRANSPORT", "stdio")
-    host = os.environ.get("MCP_HOST", "0.0.0.0")
-    port = int(os.environ.get("MCP_PORT", "8088"))
-    mcp.run(transport=transport, host=host, port=port)
+    transport = os.environ.get("MCP_TRANSPORT", "stdio").lower()
+    
+    if transport == "sse":
+        host = os.environ.get("MCP_HOST", "0.0.0.0")
+        port = int(os.environ.get("MCP_PORT", "8088"))
+        print(f"Starting FastMCP over SSE on {host}:{port}", file=sys.stderr)
+        mcp.run(transport="sse", host=host, port=port)
+    else:
+        mcp.run(transport="stdio")
 
