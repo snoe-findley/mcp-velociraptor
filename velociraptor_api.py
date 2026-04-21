@@ -95,16 +95,29 @@ def realtime_collection(client_id: str, artifact: str, parameters: str = "", fie
     safe_artifact = sanitize_vql_string(artifact)
     safe_fields = sanitize_vql_fields(fields)
     safe_limit = int(limit)
-    # parameters are already constructed internally, result_scope is internal
-    vql = (
-        f"LET collection <= collect_client(urgent='TRUE',client_id='{safe_client}', artifacts='{safe_artifact}', env=dict({parameters})) "
-        f"LET get_monitoring = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') WHERE FlowId = collection.flow_id LIMIT 1 "
-        f"LET get_results = SELECT * FROM source(client_id=collection.request.client_id, flow_id=collection.flow_id,artifact='{safe_artifact}{result_scope}') "
-        f"SELECT {safe_fields} FROM foreach(row= get_monitoring ,query= get_results) LIMIT {safe_limit}"
+    
+    # Check if we should run in async mode (fire and forget)
+    import os
+    async_mode = os.environ.get("VELOCIRAPTOR_ASYNC_COLLECTIONS", "false").lower() == "true"
+
+    if async_mode:
+        vql = (
+            f"LET collection <= collect_client(urgent='TRUE', client_id='{safe_client}', artifacts='{safe_artifact}', env=dict({parameters})) "
+            f"SELECT collection.flow_id AS flow_id, collection.request.client_id AS client_id, '{safe_artifact}' AS artifact FROM collection"
+        )
+    else:
+        # parameters are already constructed internally, result_scope is internal
+        vql = (
+            f"LET collection <= collect_client(urgent='TRUE',client_id='{safe_client}', artifacts='{safe_artifact}', env=dict({parameters})) "
+            f"LET get_monitoring = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') WHERE FlowId = collection.flow_id LIMIT 1 "
+            f"LET get_results = SELECT * FROM source(client_id=collection.request.client_id, flow_id=collection.flow_id,artifact='{safe_artifact}{result_scope}') "
+            f"SELECT {safe_fields} FROM foreach(row= get_monitoring ,query= get_results) LIMIT {safe_limit}"
         )
 
     try:
         results = run_vql_query(vql)
+        if async_mode:
+            return f"COLLECTION_STARTED: {json.dumps(results[0] if results else {})}. Please use get_collection_results with this flow_id in a few moments."
     except Exception as e:
         return f"Error starting collection: {e}"
 
@@ -240,19 +253,30 @@ def get_hunt_results(hunt_id: str, artifact: str, fields: str = "*", limit: int 
 def quarantine_client(client_id: str) -> dict:
     """Quarantine (network-isolate) a client using the remediation artifact."""
     safe_client = sanitize_vql_string(client_id)
-    vql = (
+    import os
+    async_mode = os.environ.get("VELOCIRAPTOR_ASYNC_COLLECTIONS", "false").lower() == "true"
+
+    vql_base = (
         f"LET q <= collect_client(urgent='TRUE', client_id='{safe_client}', "
         f"artifacts='Windows.Remediation.Quarantine', "
         f"env=dict(MessageBox='Host quarantined by MCP automation.')) "
-        f"LET wait = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') "
-        f"WHERE FlowId = q.flow_id LIMIT 1 "
-        f"SELECT q.flow_id AS flow_id, q.request.client_id AS client_id "
-        f"FROM foreach(row=wait)"
     )
+
+    if async_mode:
+        vql = vql_base + "SELECT q.flow_id AS flow_id, q.request.client_id AS client_id FROM q"
+    else:
+        vql = (
+            vql_base +
+            "LET wait = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') "
+            "WHERE FlowId = q.flow_id LIMIT 1 "
+            "SELECT q.flow_id AS flow_id, q.request.client_id AS client_id "
+            "FROM foreach(row=wait)"
+        )
 
     try:
         results = run_vql_query(vql)
-        return {"status": "quarantined", "client_id": client_id, "result": results}
+        status = "started" if async_mode else "quarantined"
+        return {"status": status, "client_id": client_id, "result": results}
     except Exception as e:
         return {"error": f"Failed to quarantine client: {str(e)}"}
 
@@ -260,19 +284,30 @@ def quarantine_client(client_id: str) -> dict:
 def unquarantine_client(client_id: str) -> dict:
     """Remove quarantine from a client using the remediation artifact."""
     safe_client = sanitize_vql_string(client_id)
-    vql = (
+    import os
+    async_mode = os.environ.get("VELOCIRAPTOR_ASYNC_COLLECTIONS", "false").lower() == "true"
+
+    vql_base = (
         f"LET q <= collect_client(urgent='TRUE', client_id='{safe_client}', "
         f"artifacts='Windows.Remediation.Quarantine', "
         f"env=dict(RemovePolicy='Y')) "
-        f"LET wait = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') "
-        f"WHERE FlowId = q.flow_id LIMIT 1 "
-        f"SELECT q.flow_id AS flow_id, q.request.client_id AS client_id "
-        f"FROM foreach(row=wait)"
     )
+
+    if async_mode:
+        vql = vql_base + "SELECT q.flow_id AS flow_id, q.request.client_id AS client_id FROM q"
+    else:
+        vql = (
+            vql_base +
+            "LET wait = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') "
+            "WHERE FlowId = q.flow_id LIMIT 1 "
+            "SELECT q.flow_id AS flow_id, q.request.client_id AS client_id "
+            "FROM foreach(row=wait)"
+        )
 
     try:
         results = run_vql_query(vql)
-        return {"status": "unquarantined", "client_id": client_id, "result": results}
+        status = "started" if async_mode else "unquarantined"
+        return {"status": status, "client_id": client_id, "result": results}
     except Exception as e:
         return {"error": f"Failed to unquarantine client: {str(e)}"}
 
@@ -281,19 +316,31 @@ def kill_remote_process(client_id: str, pid: int) -> str:
     """Kill a process on a remote endpoint by PID."""
     safe_client = sanitize_vql_string(client_id)
     safe_pid = int(pid)
-    vql = (
+    import os
+    async_mode = os.environ.get("VELOCIRAPTOR_ASYNC_COLLECTIONS", "false").lower() == "true"
+
+    vql_base = (
         f"LET kill <= collect_client(urgent='TRUE', client_id='{safe_client}', "
         f"artifacts='Generic.Utils.KillProcess', "
         f"env=dict(Pid='{safe_pid}')) "
-        f"LET wait = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') "
-        f"WHERE FlowId = kill.flow_id LIMIT 1 "
-        f"SELECT * FROM foreach(row=wait, query={{SELECT * FROM source("
-        f"client_id=kill.request.client_id, flow_id=kill.flow_id, "
-        f"artifact='Generic.Utils.KillProcess')}})"
     )
+
+    if async_mode:
+        vql = vql_base + "SELECT kill.flow_id AS flow_id FROM kill"
+    else:
+        vql = (
+            vql_base +
+            "LET wait = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') "
+            "WHERE FlowId = kill.flow_id LIMIT 1 "
+            "SELECT * FROM foreach(row=wait, query={SELECT * FROM source("
+            "client_id=kill.request.client_id, flow_id=kill.flow_id, "
+            "artifact='Generic.Utils.KillProcess')})"
+        )
 
     try:
         results = run_vql_query(vql)
+        if async_mode:
+            return f"KILL_STARTED: {json.dumps(results[0] if results else {})}. Please check flow status."
         return str(results)
     except Exception as e:
         return f"Error killing process: {e}"
@@ -303,20 +350,32 @@ def collect_remote_file(client_id: str, path: str) -> str:
     """Collect (download) a specific file from an endpoint."""
     safe_client = sanitize_vql_string(client_id)
     safe_path = sanitize_vql_string(path)
-    vql = (
+    import os
+    async_mode = os.environ.get("VELOCIRAPTOR_ASYNC_COLLECTIONS", "false").lower() == "true"
+
+    vql_base = (
         f"LET collection <= collect_client(urgent='TRUE', client_id='{safe_client}', "
         f"artifacts='Generic.Collectors.File', "
         f"env=dict(collectionSpec='[{{\"glob\": \"{safe_path}\"}}]')) "
-        f"LET wait = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') "
-        f"WHERE FlowId = collection.flow_id LIMIT 1 "
-        f"SELECT collection.flow_id AS flow_id, "
-        f"collection.request.client_id AS client_id, "
-        f"collection.request.artifacts AS artifacts "
-        f"FROM foreach(row=wait)"
     )
+
+    if async_mode:
+        vql = vql_base + "SELECT collection.flow_id AS flow_id FROM collection"
+    else:
+        vql = (
+            vql_base +
+            "LET wait = SELECT * FROM watch_monitoring(artifact='System.Flow.Completion') "
+            "WHERE FlowId = collection.flow_id LIMIT 1 "
+            "SELECT collection.flow_id AS flow_id, "
+            "collection.request.client_id AS client_id, "
+            "collection.request.artifacts AS artifacts "
+            "FROM foreach(row=wait)"
+        )
 
     try:
         results = run_vql_query(vql)
+        if async_mode:
+             return f"FILE_COLLECTION_STARTED: {json.dumps(results[0] if results else {})}. Please download result via Velociraptor UI when finished."
         return str(results)
     except Exception as e:
         return f"Error collecting file: {e}"
