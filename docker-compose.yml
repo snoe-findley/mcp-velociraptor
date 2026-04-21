@@ -9,29 +9,43 @@
 services:
   velociraptor-mcp:
     build:
-      context: . # path to the dir containing the Dockerfile
-    container_name: velociraptor-mcp
+      context: .
+    container_name: velociraptor-mcp-streamable
     restart: unless-stopped
     environment:
       - VELOCIRAPTOR_API_CONFIG=/config/api_client.yaml
-      - MCP_TRANSPORT=sse
+      - MCP_TRANSPORT=streamable-http
       - MCP_HOST=0.0.0.0
       - MCP_PORT=8088
+      - DOCKER_CONTAINER=true
       - ENABLE_DANGEROUS_TOOLS=false
+      - VELOCIRAPTOR_ASYNC_COLLECTIONS=false # Set to true for n8n to avoid timeouts
     volumes:
       # Mount your Velociraptor API client config into the container
-      - ./api_client.yaml:/config/api_client.yaml:ro
+      - ../api_client.yaml:/config/api_client.yaml:ro
+      - ./.env:/app/.env:ro
     ports:
-      - "8088:8088" # optional: expose to host for debugging
+      - "8088:8088"
     networks:
-      - internal_network
-    healthcheck:
-      test: ["CMD", "python", "-c", "import socket; s=socket.socket(socket.AF_INET, socket.SOCK_STREAM); s.settimeout(2); s.connect(('localhost', 8088)); s.close()"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 15s
+      - mcp_network
+
+  # Optional: mcpo sidecar for Open WebUI / OpenAPI compatibility
+  # This proxy translates the MCP stream into an OpenAPI spec for Open WebUI.
+  # To run ONLY the core server without this sidecar:
+  #   docker compose up -d velociraptor-mcp
+  mcp-proxy:
+    image: ghcr.io/open-webui/mcpo:latest
+    container_name: mcp-proxy-openwebui
+    restart: unless-stopped
+    environment:
+      - MCP_SERVER_URL=http://velociraptor-mcp:8088/mcp
+    ports:
+      - "8000:8000"
+    depends_on:
+      - velociraptor-mcp
+    networks:
+      - mcp_network
 
 networks:
-  internal_network:
+  mcp_network:
     driver: bridge
