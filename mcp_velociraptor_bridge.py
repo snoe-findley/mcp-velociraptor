@@ -2215,13 +2215,20 @@ async def collect_file(
 
 
 if __name__ == "__main__":
-    transport = os.environ.get("MCP_TRANSPORT", "stdio").lower()
+    transport = os.environ.get("MCP_TRANSPORT", "streamable-http").lower()
     
     if transport == "sse":
         host = os.environ.get("MCP_HOST", "0.0.0.0")
         port = int(os.environ.get("MCP_PORT", "8088"))
         print(f"Starting FastMCP over SSE on {host}:{port}", file=sys.stderr)
         mcp.run(transport="sse", host=host, port=port)
+    elif transport == "streamable-http":
+        host = os.environ.get("MCP_HOST", "127.0.0.1") if os.environ.get("DOCKER_CONTAINER") != "true" else "0.0.0.0"
+        host = os.environ.get("MCP_HOST", host)
+        port = int(os.environ.get("MCP_PORT", "8088"))
+        print(f"Starting FastMCP over Streamable HTTP on {host}:{port}", file=sys.stderr)
+        # Note: streamable-http is available in FastMCP 2.3.0+
+        mcp.run(transport="streamable-http", host=host, port=port)
     else:
         mcp.run(transport="stdio")
 
